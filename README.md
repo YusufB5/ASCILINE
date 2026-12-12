@@ -25,6 +25,14 @@
 | <img src="https://github.com/user-attachments/assets/6bd7f5c0-81de-49fe-ba0d-9a8872ec8ae3" width="400" alt="ASCII Mode" /> | **ASCII Mode**<br>Rendered using Mode 4 (32K colors) from a 30fps source. |
 | <img src="https://github.com/user-attachments/assets/1fd88c3d-97d1-441a-a071-16de24ea82c0" width="400" alt="PIXEL Mode" /> | **PIXEL Mode**<br>Rendered using the `--pixel` flag for high fidelity colored blocks █ . |
 
+## Touching the cells
+
+<p align="center"><img src="docs/images/touching-the-cells.webp" width="720" alt="A black hole swallowing an ASCILINE stream drawn in 3D, then the picture bursting back"></p>
+
+The same stream, redrawn as 3D cells in your browser: push them, melt them, or pull the whole picture into a black hole. [Try the 3D view](#3d-view)
+
+<sub>Footage: Sintel © Blender Foundation | durian.blender.org (CC BY 3.0)</sub>
+
 ## Table of Contents
 
 - [Design Goals](#design-goals)
