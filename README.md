@@ -219,7 +219,7 @@ python -m http.server
 
 The official JavaScript SDK ships as the `asciline-player` npm package (MIT license). It provides two complementary APIs: a full-featured `AsciiPlayer` class for programmatic control, and a zero-config `<ascf-player>` HTML element for drop-in embedding — both backed by the same high-performance render engine.
 
-> **Live DCT in the SDK:** the SDK in this repository (`src/`) negotiates synchronized playback and live pixel DCT automatically; no extra option is needed. The published npm release (0.1.5) predates this and keeps receiving raw pixels until the next release. When self-hosting the SDK, copy the whole `src/` folder (`asciline-player.js` imports `live-session.js`). Try it with `examples/sdk-live.html`; details in [docs/SDK.md](docs/SDK.md).
+> **Newer than the npm release:** the SDK in this repository (`src/`) negotiates synchronized playback and live pixel DCT automatically, and can draw the [3D view](#3d-view-in-the-sdk). The published npm release (0.1.5) predates both: it keeps receiving raw pixels and has no 3D view until the next release. When self-hosting the SDK, copy the whole `src/` folder. Try it with `examples/sdk-live.html`; details in [docs/SDK.md](docs/SDK.md).
 
 ### Install
 
@@ -321,8 +321,33 @@ For live streaming, use the `ws` attribute instead of `src`:
 | `autoplay` | Start playback immediately (boolean) |
 | `loop` | Restart on finish — only with `src` (boolean) |
 | `muted` | Start with audio muted (boolean) |
+| `view3d` | Draw cells as 3D blocks; `view3d="floating"` for hovering tiles |
+| `touch` | Pointer effect, turns 3D on: `hole`, `bump`, `repel`, `ripple`, `blast`, `melt` |
+| `depth` | 3D block height, `0`–`4` (default `1`) |
 
 DOM events are dispatched with the `ascf-` prefix (e.g. `ascf-playing`, `ascf-ended`, `ascf-timeupdate`).
+
+---
+
+### 3D view in the SDK
+
+One tag makes a clip touchable:
+
+```html
+<ascf-player src="demo.ascf" audio="demo.mp3" touch="hole" style="width:100%; aspect-ratio:16/9;"></ascf-player>
+```
+
+From JavaScript, pass `view3d` to the constructor or switch it at any time:
+
+```js
+const player = new AsciiPlayer('#ascii-canvas', { src: 'demo.ascf', view3d: { touch: 'melt' } });
+
+await player.set3D({ touch: 'blast', depth: 1.5 }); // on, or change options
+await player.set3D(false);                          // back to 2D
+player.reset3DView();                               // starting camera angle
+```
+
+`set3D()` resolves `false` without WebGL2 and playback stays 2D. See [3D view](#3d-view) for the controls and effects.
 
 ---
 
@@ -344,6 +369,7 @@ DOM events are dispatched with the `ascf-` prefix (e.g. `ascf-playing`, `ascf-en
 | `keyboardShortcuts` | `true` | Spacebar toggles play/pause |
 | `selectionLayer` | `false` | Enable copyable text overlay |
 | `bufferSize` | `4` | Jitter buffer depth (frames) |
+| `view3d` | `false` | `true` or `{ style, depth, touch, touchStrength, autoOrbit }` |
 | `filters` | `{}` | Initial filter values (contrast, gamma, brightness…) |
 
 ---

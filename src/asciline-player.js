@@ -263,6 +263,7 @@ export class AsciiPlayer {
             clickToPlayPause: true,     // Click video to toggle Play / Pause
             keyboardShortcuts: true,    // Spacebar to toggle Play / Pause
             bufferSize: 4,
+            view3d: false,              // true or { style, depth, touch, ... }: draw cells as 3D blocks (WebGL2)
             filters: {
                 contrast: 1.0,
                 gamma: 1.0,
@@ -375,6 +376,12 @@ export class AsciiPlayer {
         this.streamEpoch = 0;
         this._lastUiUpdate = 0;
 
+        // 3D view (relief3d.js, loaded on first use)
+        this.relief = null;          // Relief3D instance while the 3D view is on
+        this._reliefOptions = null;  // requested options; null = off
+        this._reliefLoading = null;
+        this._lastFrame = null;      // last drawn frame, to redraw when the view changes
+
         // Filters
         this.currentFilters = Object.assign({}, this.options.filters);
         this.filterSendTimer = null;
@@ -424,6 +431,8 @@ export class AsciiPlayer {
             };
             window.addEventListener('keydown', this._keydownHandler);
         }
+
+        if (this.options.view3d) this.set3D(this.options.view3d);
 
         if (this.options.autoplay) {
             this.play();
@@ -726,6 +735,85 @@ export class AsciiPlayer {
         return this.selectionEnabled;
     }
 
+    // ── 3D VIEW ──
+
+    /**
+     * Turn the 3D view on or off, or change its options:
+     *   set3D(true)   set3D({ touch: 'hole', depth: 1.5 })   set3D(false)
+     * Options: style ('columns' | 'floating'), depth, touch ('off' | 'hole' |
+     * 'bump' | 'repel' | 'ripple' | 'blast' | 'melt'), touchStrength, autoOrbit.
+     * Resolves true once the view is on, false when it is off or unavailable
+     * (no WebGL2). Playback continues in 2D in that case.
+     */
+    set3D(value = true) {
+        if (!value) {
+            this._reliefOptions = null;
+            this._removeRelief();
+            return Promise.resolve(false);
+        }
+        const options = typeof value === 'object' ? value : {};
+        this._reliefOptions = { ...this._reliefOptions, ...options };
+        if (this.relief) {
+            this.relief.set(options);
+            return Promise.resolve(true);
+        }
+        if (!this._reliefLoading) {
+            this._reliefLoading = this._load3D().then((mod) => {
+                if (!this._reliefOptions) return false; // turned off while loading
+                if (!mod.isRelief3DSupported()) throw new Error('WebGL2 is not available');
+                if (getComputedStyle(this.container).position === 'static') {
+                    this.container.style.position = 'relative';
+                }
+                this.relief = new mod.Relief3D(this.container, this._reliefOptions);
+                this._applyRelief();
+                return true;
+            }).catch((error) => {
+                this._reliefOptions = null;
+                console.warn('AsciiPlayer: 3D view unavailable:', error);
+                return false;
+            }).finally(() => { this._reliefLoading = null; });
+        }
+        return this._reliefLoading;
+    }
+
+    /** Put the 3D camera back to its starting angle. */
+    reset3DView() {
+        this.relief?.resetView();
+    }
+
+    _load3D() {
+        return import('./relief3d.js');
+    }
+
+    // Match the 3D canvas to the current grid and show it in place of the 2D layers.
+    _applyRelief() {
+        if (!this.relief) return;
+        const active = this.gridCols > 0 && !['IDLE', 'ENDED', 'ERROR'].includes(this.state);
+        if (active) {
+            const layout = this.pixelMode ? 'bgr' : this.renderMode > 1 ? 'cell' : 'text';
+            this.relief.setGrid(this.gridCols, this.gridRows, layout,
+                this.pixelMode ? 1 : this.charWidth / this.charHeight);
+            if (this._lastFrame) this.relief.update(this._lastFrame);
+        }
+        this.relief.canvas.style.display = active ? 'block' : 'none';
+        this._set2DVisible(!active);
+        this._stylePauseOverlay();
+    }
+
+    _removeRelief() {
+        if (!this.relief) return;
+        this.relief.dispose();
+        this.relief = null;
+        this._set2DVisible(true);
+        this._stylePauseOverlay();
+        if (this._lastFrame) this._draw2D(this._lastFrame);
+    }
+
+    _set2DVisible(visible) {
+        this.canvas.style.visibility = visible ? '' : 'hidden';
+        if (this.selectionLayer) this.selectionLayer.style.visibility = visible ? '' : 'hidden';
+    }
+
     // ── PLAY OVERLAY ──
 
     _createPlayOverlay() {
@@ -791,6 +879,7 @@ export class AsciiPlayer {
     _showPauseOverlay() {
         if (this._pauseOverlay) {
             this._pauseOverlay.style.display = 'flex';
+            this._stylePauseOverlay();
             return;
         }
 
@@ -843,6 +932,18 @@ export class AsciiPlayer {
 
         this.container.appendChild(overlay);
         this._pauseOverlay = overlay;
+        this._stylePauseOverlay();
+    }
+
+    // In 3D the paused picture stays draggable: the dimmed overlay lets input
+    // through, and a click on the canvas resumes via clickToPlayPause.
+    _stylePauseOverlay() {
+        if (!this._pauseOverlay) return;
+        const through = Boolean(this.relief) && this.options.clickToPlayPause !== false;
+        const style = this._pauseOverlay.style;
+        style.pointerEvents = through ? 'none' : '';
+        style.background = through ? 'transparent' : 'rgba(0,0,0,0.38)';
+        style.backdropFilter = style.webkitBackdropFilter = through ? 'none' : 'blur(3px)';
     }
 
     _hidePauseOverlay() {
@@ -953,6 +1054,8 @@ export class AsciiPlayer {
     }
 
     destroy() {
+        this._lastFrame = null;
+        this.set3D(false);
         this._live?.dispose();
         this._live = null;
         this.streamEpoch++;
@@ -1288,6 +1391,7 @@ export class AsciiPlayer {
     _buildCanvas(cols, rows) {
         this.gridCols = cols;
         this.gridRows = rows;
+        this._lastFrame = null; // its layout may not match the new grid
         this.canvas.style.display = 'block';
         this.canvas.style.position = 'absolute';
         this.canvas.style.top = '0';
@@ -1324,6 +1428,7 @@ export class AsciiPlayer {
         }
 
         this.resize();
+        this._applyRelief();
         if (this.options.muteButton && this.audioEl && !this.isWebcamStream) {
             this._createMuteButton();
         }
@@ -1409,6 +1514,13 @@ export class AsciiPlayer {
 
         this.lastRenderTime = now;
 
+        this._lastFrame = frame;
+        if (this.relief) this.relief.update(frame); // the 2D layers are hidden
+        else this._draw2D(frame);
+        if (this._live) this._live.metrics.renderMs += performance.now() - renderTick;
+    }
+
+    _draw2D(frame) {
         if (this.pixelMode) {
             const view = frame;
             const data = this.dotImageData.data;
@@ -1477,7 +1589,6 @@ export class AsciiPlayer {
                 }
             }
         }
-        if (this._live) this._live.metrics.renderMs += performance.now() - renderTick;
     }
 
     _finishStream(finalState = 'IDLE') {
@@ -1507,6 +1618,8 @@ export class AsciiPlayer {
         this.readyToRender = false;
         this.pauseStartTime = 0;
         this.frameBuffer.length = 0;
+        this._lastFrame = null;
+        this._applyRelief();
     }
 }
 
