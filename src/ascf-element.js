@@ -19,6 +19,9 @@
  *   autoplay   — boolean, start playback immediately
  *   loop       — boolean, restart when finished (only with src)
  *   muted      — boolean, start with audio muted
+ *   view3d     — draw cells as 3D blocks; value 'floating' for hovering tiles
+ *   touch      — pointer effect, turns 3D on: hole, bump, repel, ripple, blast, melt
+ *   depth      — 3D block height (0-4, default 1)
  *
  * All AsciiPlayer events bubble out as DOM CustomEvents on the element:
  *   init, statechange, playing, paused, ended, error, timeupdate, fps
@@ -28,7 +31,7 @@ import { AsciiPlayer } from './asciline-player.js';
 
 export class AscfPlayerElement extends HTMLElement {
     static get observedAttributes() {
-        return ['src', 'audio', 'ws', 'autoplay', 'loop', 'muted'];
+        return ['src', 'audio', 'ws', 'autoplay', 'loop', 'muted', 'view3d', 'touch', 'depth'];
     }
 
     constructor() {
@@ -79,6 +82,7 @@ export class AscfPlayerElement extends HTMLElement {
             clickToPlayPause: true,
             keyboardShortcuts: false, // let the page manage kb shortcuts
             container: wrapper,
+            view3d:    this._view3dOptions(),
         });
 
         // Mute if requested
@@ -108,7 +112,22 @@ export class AscfPlayerElement extends HTMLElement {
         if (!this._player) return;
         if (name === 'muted') {
             val !== null ? this._player.mute() : this._player.unmute();
+        } else if (name === 'view3d' || name === 'touch' || name === 'depth') {
+            this._player.set3D(this._view3dOptions());
         }
+    }
+
+    // 3D options from the attributes, or false when neither view3d nor touch is set.
+    _view3dOptions() {
+        const view = this.getAttribute('view3d');
+        const touch = this.getAttribute('touch');
+        if (view === null && touch === null) return false;
+        const depth = parseFloat(this.getAttribute('depth'));
+        return {
+            style: view === 'floating' ? 'floating' : 'columns',
+            touch: touch || 'off',
+            depth: Number.isFinite(depth) ? Math.min(4, Math.max(0, depth)) : 1,
+        };
     }
 
     // ── Public pass-through API ──
