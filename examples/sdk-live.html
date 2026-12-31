@@ -13,14 +13,17 @@ button,input{margin:.5rem .3rem .5rem 0}button{padding:.6rem 1rem;cursor:pointer
 <p>This page uses the packaged SDK with the current server. The server selects Python or Rust and RAW or DCT.</p>
 <div class="screen"><canvas id="video"></canvas></div>
 <div><button id="play">Play / pause</button><button id="back">−10 s</button><button id="forward">+10 s</button><button id="unmute">Enable audio</button><button id="destroy">Disconnect</button></div>
+<div><button id="view3d">3D view: off</button><button id="reset3d">Reset camera</button>
+<label>Touch <select id="touch"><option>off</option><option>hole</option><option>bump</option><option>repel</option><option>ripple</option><option>blast</option><option>melt</option></select></label></div>
 <label>Position <input id="seek" type="range" min="0" max="60" step="0.1" value="0"></label><output id="time">0.0 s</output>
 <p id="status">Ready</p>
 <script type="module">
 import { AsciiPlayer } from '../src/asciline-player.js';
 const $=id=>document.getElementById(id);
-let player;
+let player, view3d=false;
 function create(){
- player=new AsciiPlayer('#video',{selectionLayer:false,playOverlay:false,clickToPlayPause:false});
+ player=new AsciiPlayer('#video',{selectionLayer:false,playOverlay:false,clickToPlayPause:false,
+  view3d:view3d&&{touch:$('touch').value}});
  player.on('init', info=>{$('seek').max=info.duration;$('status').textContent=`${info.cols}×${info.rows} · ${info.pixelCodec} · target ${info.fps.toFixed(2)} FPS`;});
  player.on('fps', info=>{$('status').textContent=`${info.fps} / ${info.targetFps.toFixed(2)} FPS · buffer ${info.buffered}`;});
  player.on('timeupdate',time=>{$('time').textContent=`${time.toFixed(1)} s`;if(document.activeElement!==$('seek'))$('seek').value=time;});
@@ -33,6 +36,15 @@ $('back').onclick=()=>player?.skip(-10);
 $('forward').onclick=()=>player?.skip(10);
 $('seek').onchange=()=>player?.seek(Number($('seek').value));
 $('unmute').onclick=()=>player?.unmute();
+async function set3D(on){
+ view3d=on;
+ const active=await player?.set3D(on&&{touch:$('touch').value});
+ if(on&&player&&!active){view3d=false;$('status').textContent='3D view needs WebGL2';}
+ $('view3d').textContent=`3D view: ${view3d?'on':'off'}`;
+}
+$('view3d').onclick=()=>set3D(!view3d);
+$('touch').onchange=()=>set3D(view3d||$('touch').value!=='off');
+$('reset3d').onclick=()=>player?.reset3DView();
 $('destroy').onclick=()=>{player?.destroy();player=null;$('status').textContent='Disconnected';};
 window.addEventListener('pagehide',()=>player?.destroy());
 </script>

@@ -50,6 +50,7 @@ This assumes the page/modules are served by the local backend. For a separate fr
 | `keyboardShortcuts` | `true` | Built-in spacebar handling |
 | `bufferSize` | `4` | Buffer-related sizing; sync preroll stays four frames |
 | `filters` | default values | Contrast, gamma, brightness, sharpness, invert, palette |
+| `view3d` | `false` | `true` or 3D options; see [3D view](#3d-view) |
 
 Audio playback policy still applies. Autoplay may give silent video until a gesture enables audio. Muted audio can advance; zero volume is not pausing its clock. Live playback uses a wall clock with `audio:false`, webcam, or unavailable audio.
 
@@ -90,6 +91,27 @@ Live seeks clamp to known duration. Webcam does not seek/pause. A synchronized s
 
 Register with `on(name, handler)` and remove with `off(name, handler)`. Update seek UI from `timeupdate` when not dragging. Focusing a range input through Tab is not necessarily dragging; the sample active-element guard is a UI choice rather than a playback requirement.
 
+## 3D view
+
+`view3d` (constructor) or `set3D()` (any time) draws the same decoded frames as WebGL2 blocks, for live and static playback in every color mode. `relief3d.js` is imported on first use, so 2D-only pages never load it.
+
+```js
+await player.set3D(true);                        // on
+await player.set3D({ touch: 'hole', depth: 2 }); // change options
+await player.set3D(false);                       // off, redraws in 2D
+player.reset3DView();
+```
+
+| 3D option | Default | Values |
+| --- | --- | --- |
+| `style` | `columns` | `columns`, `floating` |
+| `depth` | `1` | Block height scale, `0` is flat |
+| `touch` | `off` | `off`, `hole`, `bump`, `repel`, `ripple`, `blast`, `melt` |
+| `touchStrength` | `1` | `0` to `3` |
+| `autoOrbit` | `false` | Slow camera sway |
+
+`set3D()` resolves `true` when the view is on and `false` when it is off or unavailable; without WebGL2 playback continues in 2D with a console warning. While the view is on, the 2D canvas and the selection layer are hidden. Drag orbits and the wheel zooms. A plain click still toggles playback, except with the `hole`, `ripple`, `blast` and `melt` effects, which use the click. The paused overlay lets pointer input through when `clickToPlayPause` is on.
+
 ## Timeline and predictor
 
 `LiveSession` serializes async decoding. Seek, INIT, reinit and disposal change the epoch; old completions cannot populate the new buffer. Predictor resets create a fresh decoder. Discarding a late draw frame differs from discarding a predictive packet: packet reconstruction must remain ordered.
@@ -113,7 +135,7 @@ Static playback uses its existing reader path, independently of `LiveSession`. R
   style="width:100%;aspect-ratio:16/9"></ascf-player>
 ```
 
-Use `ws="ws://localhost:8000/ws"` instead of `src` for live. Attributes are `src`, `audio`, `ws`, `autoplay`, `loop`, `muted`. Events bubble with `ascf-` prefix such as `ascf-timeupdate`. Set source attributes before attaching: the current attribute handler does not implement runtime source replacement. Detach disposes the player.
+Use `ws="ws://localhost:8000/ws"` instead of `src` for live. Attributes are `src`, `audio`, `ws`, `autoplay`, `loop`, `muted`, `view3d`, `touch`, `depth`. The last three can also be changed or removed at runtime. Events bubble with `ascf-` prefix such as `ascf-timeupdate`. Set source attributes before attaching: the current attribute handler does not implement runtime source replacement. Detach disposes the player.
 
 The root showcase and packaged SDK are separate clients. The component documented here is `src/ascf-element.js`.
 

@@ -107,6 +107,9 @@ jobs:
     - name: SDK Import Smoke Test
       run: node test/test_sdk_import.js
 
+    - name: SDK 3D View Test
+      run: node test/test_sdk_3d.js
+
   # Optional Rust engine (rust_core/). Kept apart from `test` so a native build
   # problem never hides Python results. Fails if any native test skips.
   native:
